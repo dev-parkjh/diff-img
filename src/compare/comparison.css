@@ -1,0 +1,244 @@
+/* Comparison canvas and floating controls adapted from roi-retouch's PhotoComparison / PhotoViewer. */
+.roi-comparison {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--canvas, #eeeff1);
+  color: var(--foreground, #18191c);
+  container-type: inline-size;
+  --compare-surface: var(--surface, #fff);
+  --compare-ink: var(--foreground, #18191c);
+  --compare-muted: var(--muted, #5b5e67);
+  --compare-edge: var(--border, #dedfe4);
+  --compare-accent: var(--primary, #3150d7);
+}
+.roi-comparison *, .roi-comparison *::before { box-sizing: border-box; }
+.roi-compare-dock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 4px;
+  padding: 6px;
+  max-inline-size: 100%;
+  border: 1px solid var(--compare-edge);
+  border-radius: 999px;
+  background: var(--dock-surface-fill, color-mix(in srgb, var(--compare-surface) 90%, transparent));
+  box-shadow: 0 5px 14px rgb(0 0 0 / .10);
+}
+.roi-segment-dock { align-self: center; margin: 12px auto 4px; }
+.roi-segment-track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(52px, 1fr);
+  gap: 4px;
+}
+.roi-segment-track label { position: relative; display: flex; cursor: pointer; }
+.roi-segment-track input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.roi-segment-track span {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-block-size: 34px;
+  padding-inline: 9px;
+  border-radius: 999px;
+  color: var(--compare-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.roi-segment-track label:hover input:not(:checked) + span { color: var(--compare-ink); }
+.roi-compare-dock button:hover:not(:disabled) {
+  background: var(--hover, #f0f0f3);
+  color: var(--compare-ink);
+}
+.roi-segment-track input:checked + span {
+  background: var(--primary-soft, #e8edff);
+  color: var(--compare-accent);
+  font-weight: 650;
+}
+.roi-comparison :focus-visible, .roi-segment-track input:focus-visible + span {
+  outline: 2px solid var(--compare-accent);
+  outline-offset: 2px;
+}
+.roi-photo-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  user-select: none;
+}
+.roi-photo-stage.is-pair, .roi-captions.is-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; }
+.roi-photo-stage.is-pair { background: var(--compare-edge); }
+.roi-viewer-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+  cursor: grab;
+  touch-action: none;
+  background: var(--canvas, #eeeff1);
+}
+.roi-viewer-pane.is-panning { cursor: grabbing; }
+.roi-viewer-pane:has(> .roi-wipe-handle) { overflow: clip; }
+.roi-viewer-pane:focus-visible { outline-offset: -3px; }
+.roi-viewer-navigation {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  display: flex;
+  align-items: end;
+  gap: 4px;
+}
+.roi-viewer-map {
+  position: relative;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  outline: 1px solid var(--compare-edge);
+  cursor: crosshair;
+  touch-action: none;
+}
+.roi-viewer-map img { display: block; width: 100%; height: 100%; }
+.roi-viewport-box {
+  position: absolute;
+  border: 1.5px solid white;
+  box-shadow: 0 0 0 140px #0005, inset 0 0 1px 1px #0008;
+  pointer-events: none;
+}
+@container (max-width: 520px) {
+  .roi-viewer-navigation { display: none; }
+}
+.roi-viewer-image, .roi-wipe-layer {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+  pointer-events: none;
+}
+.roi-viewer-image { display: block; object-fit: contain; }
+.roi-wipe-layer { inset: 0; }
+.roi-wipe-handle {
+  position: absolute;
+  width: 32px;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.roi-wipe-divider {
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: white;
+  box-shadow: 0 0 3px #0009;
+}
+.roi-wipe-grip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+  background: white;
+  color: #222;
+  padding: 5px 0;
+  box-shadow: 0 1px 4px #0005;
+}
+.roi-captions { display: grid; justify-items: center; padding-block: 4px; }
+.roi-comparison-caption {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  max-width: calc(100% - 16px);
+  min-height: 28px;
+  padding-inline: 10px;
+  border: 1px solid var(--compare-edge);
+  border-radius: 8px;
+  background: var(--compare-surface);
+  color: var(--compare-muted);
+  font-size: 12px;
+}
+.roi-comparison-caption b { color: var(--compare-ink); flex: none; }
+.roi-comparison-caption span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roi-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; padding: 8px 8px 13px; }
+.roi-compare-dock button {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  min-block-size: 32px;
+  padding: 0;
+  font: inherit;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--compare-ink);
+  cursor: pointer;
+}
+.roi-compare-dock button:disabled { opacity: .38; cursor: default; }
+.roi-control-divider { width: 1px; height: 12px; background: var(--compare-edge); }
+.roi-zoom select {
+  max-width: 76px;
+  min-height: 32px;
+  padding-inline: 3px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--compare-ink);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.roi-zoom select:hover { background: var(--hover, #f0f0f3); }
+.roi-zoom option { color: var(--compare-ink); background: var(--compare-surface); }
+.roi-compare-dock output {
+  min-inline-size: 5ch;
+  text-align: center;
+  color: var(--compare-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.roi-playback input { inline-size: clamp(52px, 8cqw, 100px); min-width: 0; accent-color: var(--compare-accent); cursor: pointer; }
+@media (pointer: coarse) {
+  .roi-segment-track span, .roi-compare-dock button, .roi-zoom select { min-block-size: 44px; }
+  .roi-compare-dock button, .roi-wipe-handle { inline-size: 44px; }
+}
+
+.roi-viewer-navigation {
+  z-index: 2;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms ease-in, visibility 0s 300ms;
+}
+.roi-viewer-navigation[data-visible="true"] {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 350ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .roi-viewer-navigation, .roi-viewer-navigation[data-visible] { transition: none; }
+}

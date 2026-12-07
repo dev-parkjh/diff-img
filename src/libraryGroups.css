@@ -1,0 +1,48 @@
+.photo-group-heading {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+.photo-group-heading[data-selected="true"] {
+  background: var(--primary-soft);
+  border-color: var(--selection-border);
+}
+.photo-group-heading .group-button {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  border: 0;
+}
+.photo-group-heading .group-button[aria-current="true"] { background: transparent; }
+.group-disclosure {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+}
+.group-disclosure:hover { color: var(--foreground); background: var(--hover); }
+.group-disclosure svg { transition: transform 260ms ease-in-out; }
+.group-disclosure[aria-expanded="true"] svg { transform: rotate(90deg); }
+
+/* ROI Retouch's zoom-custom-slot transition uses the list's intrinsic height. */
+.group-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-rows 260ms ease-in-out, opacity 220ms ease-in-out;
+}
+.group-collapse[data-expanded="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+.group-collapse-clip { display: flow-root; min-block-size: 0; overflow: clip; }
+@media (prefers-reduced-motion: reduce) {
+  .group-collapse, .group-disclosure svg { transition: none; }
+}
