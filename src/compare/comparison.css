@@ -70,7 +70,7 @@
   color: var(--compare-accent);
   font-weight: 650;
 }
-.roi-comparison :focus-visible, .roi-segment-track input:focus-visible + span {
+.keyboard-nav .roi-comparison :focus-visible, .keyboard-nav .roi-segment-track input:focus-visible + span {
   outline: 2px solid var(--compare-accent);
   outline-offset: 2px;
 }
@@ -98,7 +98,7 @@
 }
 .roi-viewer-pane.is-panning { cursor: grabbing; }
 .roi-viewer-pane:has(> .roi-wipe-handle) { overflow: clip; }
-.roi-viewer-pane:focus-visible { outline-offset: -3px; }
+.keyboard-nav .roi-viewer-pane:focus-visible { outline-offset: -3px; }
 .roi-viewer-navigation {
   position: absolute;
   right: 8px;

@@ -41,12 +41,14 @@
 
 * { box-sizing: border-box; }
 html, body, #root { width: 100%; height: 100%; margin: 0; }
-body { overflow: hidden; }
+body { overflow: hidden; -webkit-tap-highlight-color: transparent; }
 button, input, select { font: inherit; }
 button { color: inherit; cursor: pointer; }
 button:disabled { cursor: default; opacity: .5; }
-button, select { -webkit-tap-highlight-color: transparent; }
-:focus-visible, .photo-picker:has(select:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+:where(:focus) { outline: none; }
+.keyboard-nav :focus-visible, .keyboard-nav .photo-picker:has(select:focus-visible) {
+  outline: 2px solid var(--primary); outline-offset: 2px;
+}
 ::selection { background: var(--primary-soft); color: var(--foreground); }
 svg { flex: none; stroke-width: 1.75; }
 h1, h2, h3, p { margin: 0; }
@@ -84,7 +86,7 @@ img { user-select: none; }
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px;
   border: 0; border-radius: 5px; background: transparent; white-space: nowrap;
 }
-.import-options button:hover, .import-options button:focus-visible { background: var(--hover); }
+.import-options button:hover, .keyboard-nav .import-options button:focus-visible { background: var(--hover); }
 .start-action .import-options { left: 50%; right: auto; transform: translateX(-50%); }
 .import-options .folder-help {
   width: min(218px, calc(100vw - 88px)); margin: 3px 6px; padding: 7px 2px 2px;
@@ -145,18 +147,18 @@ img { user-select: none; }
 .filename { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .member-text .filename { font-size: 12px; }
 .member-sides {
-  display: flex; flex: none; gap: 2px; padding: 2px;
-  border: 1px solid var(--border); border-radius: 8px; background: var(--background);
+  display: flex; flex: none; gap: 1px; padding: 1px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--background);
 }
 .member-sides button {
-  min-inline-size: 28px; min-block-size: 26px; padding: 0 4px;
-  border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 12px;
+  min-inline-size: 24px; min-block-size: 24px; padding: 0 3px;
+  border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 11px;
 }
 .member-sides button[aria-pressed="true"] {
   background: var(--primary); color: var(--primary-ink); font-weight: 700;
 }
-.member-sides button:focus-visible { outline-offset: 0; }
-.member-sides button[aria-pressed="true"]:focus-visible { outline-color: currentColor; outline-offset: -3px; }
+.keyboard-nav .member-sides button:focus-visible { outline-offset: 0; }
+.keyboard-nav .member-sides button[aria-pressed="true"]:focus-visible { outline-color: currentColor; outline-offset: -3px; }
 @media (hover: hover) {
   .member-sides button[aria-pressed="false"]:enabled:hover { background: var(--hover); color: var(--foreground); }
 }
@@ -166,12 +168,11 @@ img { user-select: none; }
 @container (max-width: 225px) {
   .member-photo { gap: 4px; padding-inline: 2px; }
   .member-photo img { width: 30px; }
-  .member-sides button { min-inline-size: 24px; }
 }
 @media (pointer: coarse) {
   .member-sides button { min-inline-size: 32px; min-block-size: 34px; }
 }
-.member-photo:focus-visible .filename { white-space: normal; overflow-wrap: anywhere; }
+.keyboard-nav .member-photo:focus-visible .filename { white-space: normal; overflow-wrap: anywhere; }
 .remove-photo { flex: none; width: 26px; min-height: 28px; color: var(--muted); }
 .pair-picker-bar {
   flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px;

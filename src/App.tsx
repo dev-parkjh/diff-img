@@ -47,6 +47,23 @@ export function App() {
     return () => { sessionOpen.current = false; };
   }, []);
 
+  useEffect(() => {
+    // The viewer and wipe handle focus themselves during pointerdown for arrow keys.
+    // Switch off focus rings in capture, before either control moves focus.
+    const root = document.documentElement;
+    function showOnTab(event: KeyboardEvent) {
+      if (event.key === 'Tab') root.classList.add('keyboard-nav');
+    }
+    function hideRings() { root.classList.remove('keyboard-nav'); }
+    window.addEventListener('keydown', showOnTab, true);
+    window.addEventListener('pointerdown', hideRings, true);
+    return () => {
+      window.removeEventListener('keydown', showOnTab, true);
+      window.removeEventListener('pointerdown', hideRings, true);
+      hideRings();
+    };
+  }, []);
+
   // The automatic IDs track which group is open. Only a user's choices pin its two sides.
   useLayoutEffect(() => {
     if (grouping) return;
