@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight, Maximize, Minus, Pause, Play, Plus } from 'lucide-react';
 import { detailWipe, splitAt } from './detailWipe';
-import { fitCamera, useCameraMotion, type Camera } from './useCameraMotion';
+import { fitCamera, maxZoom, minZoom, useCameraMotion, zoomAt, type Camera } from './useCameraMotion';
 import './comparison.css';
 
 export interface ComparisonPhoto {
@@ -21,16 +21,8 @@ const modes = [
 ] as const;
 type Mode = typeof modes[number]['id'];
 
-const minZoom = .25;
-const maxZoom = 32;
-const zoomPresets = [.25, ...Array.from({ length: 10 }, (_, i) => (i + 1) / 2)];
+const zoomPresets = [minZoom, ...Array.from({ length: 10 }, (_, i) => (i + 1) / 2)];
 const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max, n));
-
-// PhotoViewer's normalized camera keeps both images on the same subject.
-function zoomAt(view: Camera, factor: number, dx = 0, dy = 0): Camera {
-  const zoom = clamp(view.zoom * factor, minZoom, maxZoom);
-  return { zoom, x: clamp(view.x + dx * (1 / view.zoom - 1 / zoom)), y: clamp(view.y + dy * (1 / view.zoom - 1 / zoom)) };
-}
 
 function frameFor(photo: ComparisonPhoto, width: number, height: number, camera: Camera) {
   const fit = Math.min(width * .91 / photo.width, height * .91 / photo.height);
@@ -59,7 +51,7 @@ function PhotoCanvas({ before, after, mode }: Props & { mode: Mode }) {
   const stage = useRef<HTMLDivElement>(null);
   const speedId = useId();
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const { camera, target, move, animate, stop, finish } = useCameraMotion();
+  const { camera, target, move, animate, zoomByWheel, stop, finish } = useCameraMotion();
   useLayoutEffect(finish, [mode, finish]);
   const [split, setSplit] = useState(50);
   const [showAfter, setShowAfter] = useState(false);
@@ -123,24 +115,34 @@ function PhotoCanvas({ before, after, mode }: Props & { mode: Mode }) {
     return edited ? afterFrame : beforeFrame;
   }
 
-  // Register a non-passive listener so trackpad pinch can zoom inside the viewer.
+  // Keep Ctrl+wheel and trackpad pinch inside the viewer.
   useEffect(() => {
     const element = stage.current!;
     function wheel(event: WheelEvent) {
       if (!(event.target instanceof Element)) return;
-      const pane = event.target.closest<HTMLElement>('.roi-viewer-pane');
-      if (!pane) return;
+      const zooming = event.ctrlKey || event.metaKey;
+      let pane = event.target.closest<HTMLElement>('.roi-viewer-pane');
+      if (!pane && !zooming) return;
+      event.preventDefault();
+      if (!pane) {
+        // The minimap can appear under the pointer midway through a wheel gesture.
+        const panes = element.querySelectorAll<HTMLElement>('.roi-viewer-pane');
+        pane = Array.from(panes).find(candidate => {
+          const { left, right } = candidate.getBoundingClientRect();
+          return event.clientX >= left && event.clientX <= right;
+        }) ?? null;
+        if (!pane) return;
+      }
       const photo = pane.dataset.edited === 'true' ? after : before;
       const frame = frameFor(photo, paneWidth, size.height, fitCamera);
       if (!frame.width || !frame.height) return;
-      event.preventDefault();
       const bounds = pane.getBoundingClientRect();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1;
-      if (event.ctrlKey || event.metaKey) {
+      if (zooming) {
+        if (!event.deltaY || drag.current) return;
         const dx = (event.clientX - bounds.left - paneWidth / 2) / frame.width;
         const dy = (event.clientY - bounds.top - size.height / 2) / frame.height;
-        const factor = Math.exp(-clamp(event.deltaY * unit, -160, 160) * (event.ctrlKey ? .012 : .003));
-        move(c => zoomAt(c, factor, dx, dy));
+        zoomByWheel(event.deltaY * unit, event.ctrlKey, dx, dy);
       } else {
         const sx = event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX;
         move(c => ({ ...c, x: clamp(c.x + sx * unit / (frame.width * c.zoom)),
@@ -149,7 +151,7 @@ function PhotoCanvas({ before, after, mode }: Props & { mode: Mode }) {
     }
     element.addEventListener('wheel', wheel, { passive: false });
     return () => element.removeEventListener('wheel', wheel);
-  }, [after, before, move, paneWidth, size.height]);
+  }, [after, before, move, paneWidth, size.height, zoomByWheel]);
 
   function startPan(event: PointerEvent<HTMLDivElement>, edited: boolean) {
     const { width: w, height: h } = displayedFrame(edited);
@@ -187,7 +189,13 @@ function PhotoCanvas({ before, after, mode }: Props & { mode: Mode }) {
 
   function imageLayer(edited: boolean) {
     const photo = edited ? after : before;
-    return <img className="roi-viewer-image" data-edited={edited} style={displayedFrame(edited)} src={photo.url}
+    const frame = displayedFrame(edited);
+    // Keep the fitted image size fixed while zooming so each frame only changes the transform.
+    const style = {
+      width: frame.width / camera.zoom, height: frame.height / camera.zoom,
+      transform: `translate(${frame.left}px, ${frame.top}px) scale(${camera.zoom})`,
+    };
+    return <img className="roi-viewer-image" data-edited={edited} style={style} src={photo.url}
       alt={(edited ? '후 · ' : '전 · ') + photo.name} draggable={false}/>;
   }
 

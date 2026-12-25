@@ -134,7 +134,13 @@
   max-height: none;
   pointer-events: none;
 }
-.roi-viewer-image { display: block; object-fit: contain; }
+.roi-viewer-image {
+  display: block;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  object-fit: contain;
+}
 .roi-wipe-layer { inset: 0; }
 .roi-wipe-handle {
   position: absolute;

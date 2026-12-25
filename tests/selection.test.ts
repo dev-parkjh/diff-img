@@ -1,11 +1,64 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultPair, resolveSelection } from '../src/selection.ts';
+import { defaultPair, photoGroupName, resolveSelection, selectPhoto } from '../src/selection.ts';
 
 const original = { id: '1', name: 'IMG_1234.jpg' };
 const edit = { id: '2', name: 'IMG_1234_보정본.jpg' };
 const third = { id: '3', name: 'IMG_1234_최종본.jpg' };
 const solo = { id: '4', name: '다른 장면.jpg' };
+
+test('세 장 중 전이나 후만 바꾸면 다른 쪽은 그대로 유지한다', () => {
+  const group = [original, edit, third];
+  const pair = defaultPair(group);
+  const first = selectPhoto(group, pair, 'before', edit.id);
+  assert.deepEqual(first, { beforeId: edit.id, afterId: third.id });
+  const second = selectPhoto(group, first, 'after', original.id);
+  assert.deepEqual(second, { beforeId: edit.id, afterId: original.id });
+  assert.deepEqual(selectPhoto(group, second, 'after', original.id), second);
+  assert.deepEqual(resolveSelection([group], second), { group, before: edit, after: original });
+});
+
+test('이미 반대편에 있는 사진을 선택하면 양방향으로 맞바꾸고 한 장만 있을 때는 중복하지 않는다', () => {
+  const group = [original, edit, third];
+  const pair = { beforeId: edit.id, afterId: third.id };
+  const swapped = { beforeId: third.id, afterId: edit.id };
+  assert.deepEqual(selectPhoto(group, pair, 'before', third.id), swapped);
+  assert.deepEqual(selectPhoto(group, pair, 'after', edit.id), swapped);
+  const single = defaultPair([solo]);
+  assert.deepEqual(selectPhoto([solo], single, 'after', solo.id), single);
+  assert.deepEqual(selectPhoto([solo], single, 'after', edit.id), single);
+});
+
+test('현재 그룹 밖의 사진은 어느 쪽에도 지정할 수 없다', () => {
+  const group = [original, edit, third];
+  const pair = { beforeId: edit.id, afterId: original.id };
+  assert.deepEqual(selectPhoto(group, pair, 'before', solo.id), pair);
+  assert.deepEqual(selectPhoto(group, pair, 'after', solo.id), pair);
+});
+
+test('다른 그룹의 전후 버튼은 그 그룹의 기본 조합 또는 저장된 조합을 기준으로 동작한다', () => {
+  const group = [original, edit, third];
+  const previous = { beforeId: 'other-1', afterId: 'other-2' };
+  assert.deepEqual(selectPhoto(group, previous, 'after', edit.id), { beforeId: original.id, afterId: edit.id });
+  assert.deepEqual(selectPhoto(group, previous, 'before', edit.id), { beforeId: edit.id, afterId: third.id });
+  const saved = { beforeId: third.id, afterId: original.id };
+  assert.deepEqual(selectPhoto(group, saved, 'after', edit.id), { beforeId: third.id, afterId: edit.id });
+  assert.deepEqual(selectPhoto(group, saved, 'before', edit.id), { beforeId: edit.id, afterId: original.id });
+});
+
+test('그룹 이름에 원본 파일명 또는 보정본들의 공통 이름을 사용한다', () => {
+  const groupName = (...names: string[]) => photoGroupName(names.map(name => ({ name })));
+
+  assert.equal(groupName('1222_수정.png', '1222.jpg'), '1222');
+  assert.equal(groupName('IMG_1234-보정-2.jpg', 'IMG_1234_최종본.png'), 'IMG_1234');
+  assert.equal(groupName('앨범_수정 전.jpg'.normalize('NFD'), '앨범_수정후.png'), '앨범');
+  assert.equal(groupName('IMG_E0070.JPG', 'IMG_0070.HEIC'), 'IMG_0070');
+  assert.equal(groupName('Portrait_검수.png', 'Portrait.jpg'), 'Portrait');
+  assert.equal(groupName('Portrait.jpg', 'portrait.png'), 'Portrait');
+  assert.equal(groupName('IMG_1234.jpg', 'IMG_1235-보정.png'), undefined);
+  assert.equal(groupName('1222.jpg', '1222_수정.png', '12220.jpg'), undefined);
+  assert.equal(groupName('원본.jpg', '보정본.jpg'), undefined);
+});
 
 test('유사 그룹을 우선 열고 파일명에 표시된 전후 순서를 사용한다', () => {
   assert.deepEqual(defaultPair([edit, original]), { beforeId: '1', afterId: '2' });
@@ -14,10 +67,14 @@ test('유사 그룹을 우선 열고 파일명에 표시된 전후 순서를 사
   assert.equal(pair.after, edit);
 });
 
-test('직접 고른 서로 다른 그룹의 사진과 전후 순서를 유지한다', () => {
-  const pair = resolveSelection([[original, edit], [solo]], { beforeId: solo.id, afterId: original.id });
-  assert.equal(pair.before, solo);
-  assert.equal(pair.after, original);
+test('재분류로 전후가 갈라지면 전 사진의 그룹에서만 후 사진을 다시 찾는다', () => {
+  const left = [original, edit];
+  const right = [solo, third];
+  const split = { beforeId: edit.id, afterId: third.id };
+  assert.deepEqual(resolveSelection([right, left], split), { group: left, before: edit, after: original });
+  assert.deepEqual(defaultPair(right, split), { beforeId: solo.id, afterId: third.id });
+  const single = [edit];
+  assert.deepEqual(resolveSelection([right, single], split), { group: single, before: edit, after: undefined });
 });
 
 test('선택한 사진 삭제 시 생존 멤버를 우선하고 마지막 한 장도 열 수 있다', () => {

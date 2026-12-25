@@ -4,13 +4,12 @@ import { FolderOpen, Images, Plus } from 'lucide-react';
 interface Props {
   initial?: boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
-  onPick?: () => void;
   usesBrowserFolderInput: boolean;
   onFiles: () => void;
   onFolder: () => void;
 }
 
-export function ImportButton({ initial = false, triggerRef, onPick, usesBrowserFolderInput, onFiles, onFolder }: Props) {
+export function ImportButton({ initial = false, triggerRef, usesBrowserFolderInput, onFiles, onFolder }: Props) {
   const [expanded, setExpanded] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const optionsId = useId();
@@ -39,8 +38,8 @@ export function ImportButton({ initial = false, triggerRef, onPick, usesBrowserF
       triggerRef.current?.focus({ preventScroll: true });
     }}>
     <button ref={triggerRef} type="button" className={initial ? 'button outline folder-button' : 'button outline'}
-      aria-expanded={onPick ? undefined : expanded} aria-controls={expanded ? optionsId : undefined}
-      title="사진 또는 폴더 가져오기" onClick={onPick ?? (() => setExpanded(open => !open))}>
+      aria-expanded={expanded} aria-controls={expanded ? optionsId : undefined}
+      title="사진 또는 폴더 가져오기" onClick={() => setExpanded(open => !open)}>
       {initial ? <FolderOpen size={18} /> : <Plus size={16} />}{initial ? '사진·폴더 선택' : '추가'}
     </button>
     {expanded && <div id={optionsId} className="import-options" role="group" aria-label="가져올 항목">

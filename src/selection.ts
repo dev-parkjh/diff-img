@@ -10,13 +10,44 @@ export interface PairSelection {
   afterId?: string;
 }
 
+export type PhotoSide = 'before' | 'after';
+
 const naturalOrder = new Intl.Collator('ko', { numeric: true });
 const direction = /(?:(?:수정|보정|편집|리터치|작업)[\s._-]*(?:전|후)|(?<![가-힣])(?:전|후|비포|애프터|에프터))(?=$|[^가-힣]|사진(?![가-힣]))|(?<![a-z])(?:before|after)(?![a-z])/g;
 const stageWord = /무보정|미보정|원본|오리지널|(?:보정|수정|편집|최종)(?:본|됨)|(?:보정|수정|편집|리터치|최종)(?![가-힣])|(?<![a-z])(?:originals?|orig|raw|unedited|unretouched|edit(?:ed|s)?|retouch(?:ed)?|finals?)(?![a-z])/g;
 const revision = /(?:^|[\s._-])(?:v(?:er(?:sion)?)?|rev)[\s._-]*(\d+)$/;
 const numberedEdit = /(?:보정(?:본)?|수정본|편집본|(?<![a-z])(?:edit(?:ed)?|retouch(?:ed)?|final))[\s._-]*(\d+)$/;
 const roiExport = /-보정(?:-\d+)?$/;
-const iphoneEdit = /^img_e(?=\d{4,}(?:$|[^\d]))/;
+const iphoneEdit = /^img_e(?=\d{4,}(?:$|[^\d]))/i;
+const groupNameSuffix = new RegExp(String.raw`(?:${revision.source}|${numberedEdit.source}|(?:${direction.source}|${stageWord.source})(?:[\s._-]+\d+)?)$`, 'i');
+
+function photoStem(name: string) {
+  return name.replace(/\.[^.]+$/, '');
+}
+
+export function photoGroupName(photos: readonly Pick<NamedPhoto, 'name'>[]) {
+  if (photos.length < 2) return undefined;
+
+  const stems = photos.map(photo => photoStem(photo.name).normalize('NFC').trim());
+  const shortest = stems.reduce((shortest, stem) => stem.length < shortest.length ? stem : shortest);
+  const shared = shortest.toLowerCase();
+  const hasName = /[\p{L}\p{N}]/u;
+  // A full stem present in the group can also identify copies with custom suffixes.
+  if (hasName.test(shared) && stems.every(stem => {
+    const normalized = stem.toLowerCase();
+    return normalized === shared || (normalized.startsWith(shared) && /[\s._-]/.test(normalized.charAt(shared.length)));
+  })) return shortest;
+
+  const bases = stems.map(stem => {
+    let base = stem.replace(iphoneEdit, match => match.slice(0, -1)).replace(/[\s._-]+$/, '');
+    while (groupNameSuffix.test(base)) {
+      base = base.replace(groupNameSuffix, '').replace(/[\s._-]+$/, '');
+    }
+    return base;
+  });
+  const base = bases[0];
+  return hasName.test(base) && bases.every(name => name.toLowerCase() === base.toLowerCase()) ? base : undefined;
+}
 
 function normalize(name: string) {
   return name.normalize('NFKC').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
@@ -45,7 +76,7 @@ function folderStage(relativePath: string) {
 }
 
 function describe<T extends NamedPhoto>(photo: T) {
-  const stem = normalize(photo.name.replace(/\.[^.]+$/, ''));
+  const stem = normalize(photoStem(photo.name));
   const version = stem.match(revision) ?? stem.match(numberedEdit);
   const directoryStage = folderStage(photo.relativePath ?? '');
   const stage = namedStage(stem) ?? directoryStage
@@ -103,16 +134,31 @@ function inferPair<T extends NamedPhoto>(photos: readonly T[], keptBefore?: T, k
   return { before: ranked[0]?.photo, after: ranked.length > 1 ? ranked.at(-1)?.photo : undefined };
 }
 
-export function defaultPair(photos: readonly NamedPhoto[]): PairSelection {
-  const { before, after } = inferPair(photos);
+function pairWithinGroup<T extends NamedPhoto>(group: readonly T[], saved?: PairSelection) {
+  const before = saved && group.find(photo => photo.id === saved.beforeId);
+  const after = saved && group.find(photo => photo.id === saved.afterId);
+  return inferPair(group, before, after);
+}
+
+export function defaultPair(photos: readonly NamedPhoto[], saved?: PairSelection): PairSelection {
+  const { before, after } = pairWithinGroup(photos, saved);
   return { beforeId: before?.id, afterId: after?.id };
 }
 
+export function selectPhoto(group: readonly NamedPhoto[], pair: PairSelection, side: PhotoSide, id: string): PairSelection {
+  const current = defaultPair(group, pair);
+  if (group.length < 2 || !group.some(photo => photo.id === id)) return current;
+  const { beforeId, afterId } = current;
+  if ((side === 'before' && id === afterId) || (side === 'after' && id === beforeId)) {
+    return { beforeId: afterId, afterId: beforeId };
+  }
+  return side === 'before' ? { beforeId: id, afterId } : { beforeId, afterId: id };
+}
+
 export function resolveSelection<T extends NamedPhoto>(groups: readonly T[][], selection: PairSelection, inferWithinGroup = false) {
-  const beforeGroup = groups.find(group => group.some(photo => photo.id === selection.beforeId));
-  const afterGroup = groups.find(group => group.some(photo => photo.id === selection.afterId));
-  const group = beforeGroup ?? afterGroup ?? groups.find(group => group.length > 1) ?? groups[0] ?? [];
-  const keptBefore = inferWithinGroup ? undefined : beforeGroup?.find(photo => photo.id === selection.beforeId);
-  const keptAfter = inferWithinGroup ? undefined : afterGroup?.find(photo => photo.id === selection.afterId);
-  return { group, ...inferPair(group, keptBefore, keptAfter) };
+  // A regroup can split a previously valid pair. Choose one group before restoring either side.
+  const group = groups.find(group => group.some(photo => photo.id === selection.beforeId))
+    ?? groups.find(group => group.some(photo => photo.id === selection.afterId))
+    ?? groups.find(group => group.length > 1) ?? groups[0] ?? [];
+  return { group, ...pairWithinGroup(group, inferWithinGroup ? undefined : selection) };
 }

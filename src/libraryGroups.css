@@ -15,6 +15,20 @@
   border: 0;
 }
 .photo-group-heading .group-button[aria-current="true"] { background: transparent; }
+.group-title { display: flex; align-items: center; gap: 5px; }
+.group-number {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-inline-size: 1.6em;
+  aspect-ratio: 1;
+  padding-inline: .2em;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
 .group-disclosure {
   display: grid;
   place-items: center;

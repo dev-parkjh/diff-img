@@ -1,18 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Images, LoaderCircle, PanelRight, X } from 'lucide-react';
 import { ComparisonView } from './compare/ComparisonView';
-import { hasDesktopPicker, pickDesktopPhotos } from './desktopPicker';
 import { folderPhotoFiles, pickLocalFolder, readPhotoDrop, supportsLocalFolderPicker } from './folderImport';
 import { ImportButton } from './ImportButton';
 import { PairPicker } from './PairPicker';
 import { PhotoLibraryPanel } from './PhotoLibraryPanel';
-import { defaultPair, resolveSelection, type PairSelection } from './selection';
+import { defaultPair, resolveSelection, selectPhoto, type PairSelection, type PhotoSide } from './selection';
 import { usePhotoGroups } from './usePhotoGroups';
 import { usePhotoLibrary, type LibraryPhoto } from './usePhotoLibrary';
 
 const panelQuery = '(max-width: 760px)';
 const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
-const titlebar = window.location.protocol === 'file:' ? new URLSearchParams(window.location.search).get('titlebar') : null;
 
 export function App() {
   const { photos, progress, notice, addFiles, removePhoto, clearNotice } = usePhotoLibrary();
@@ -23,7 +21,7 @@ export function App() {
   const [panelOpen, setPanelOpen] = useState(!compactLayout);
   const [dragging, setDragging] = useState(false);
   const [pendingDrops, setPendingDrops] = useState(0);
-  const [pickerProgress, setPickerProgress] = useState('');
+  const [readingFolder, setReadingFolder] = useState(false);
   const [sourceNotice, setSourceNotice] = useState('');
   const [localFolderBlocked, setLocalFolderBlocked] = useState(false);
   const dragDepth = useRef(0);
@@ -37,10 +35,11 @@ export function App() {
   const panelCloseButton = useRef<HTMLButtonElement>(null);
   const { group, before, after } = useMemo(
     () => resolveSelection(groups, selection, !selection.manual), [groups, selection]);
+  const showPanel = !!before && panelOpen;
   const beforeId = before?.id;
   const afterId = after?.id;
   const busyText = progress ? `사진 읽는 중 · ${progress.completed} / ${progress.total}` :
-    pickerProgress || (pendingDrops ? '사진을 찾는 중' : grouping ? '비슷한 사진 분류 중' : '');
+    readingFolder ? '하위 폴더에서 사진을 찾는 중' : pendingDrops ? '사진을 찾는 중' : grouping ? '비슷한 사진 분류 중' : '';
   const importNotice = [sourceNotice, notice].filter(Boolean).join(' ');
 
   useLayoutEffect(() => {
@@ -56,7 +55,7 @@ export function App() {
       if (selection.beforeId || selection.afterId) setSelection({});
       return;
     }
-    const manual = !!selection.manual && hasAnchor;
+    const manual = !!selection.manual && hasAnchor && !!afterId;
     if (manual) {
       const pair = { beforeId, afterId };
       for (const photo of group) manualPairs.current.set(photo.id, pair);
@@ -69,7 +68,9 @@ export function App() {
   useEffect(() => {
     const media = window.matchMedia(panelQuery);
     const update = () => {
-      if (media.matches && document.activeElement?.closest('#photo-library')) panelButton.current?.focus({ preventScroll: true });
+      if (media.matches && document.getElementById('photo-library')?.contains(document.activeElement)) {
+        panelButton.current?.focus({ preventScroll: true });
+      }
       setCompactLayout(media.matches);
       setPanelOpen(!media.matches);
     };
@@ -78,8 +79,8 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (panelOpen && compactLayout) panelCloseButton.current?.focus({ preventScroll: true });
-  }, [panelOpen, compactLayout]);
+    if (showPanel && compactLayout) panelCloseButton.current?.focus({ preventScroll: true });
+  }, [showPanel, compactLayout]);
 
   useEffect(() => {
     function shortcuts(event: KeyboardEvent) {
@@ -88,31 +89,34 @@ export function App() {
         event.preventDefault();
         importButton.current?.click();
       }
-      if (event.key === 'Escape' && panelOpen && compactLayout) {
-        setPanelOpen(false);
-        panelButton.current?.focus();
-      }
+      if (event.key === 'Escape' && showPanel && compactLayout) closePanel();
     }
     window.addEventListener('keydown', shortcuts);
     return () => window.removeEventListener('keydown', shortcuts);
-  }, [panelOpen, compactLayout]);
+  }, [showPanel, compactLayout]);
+
+  function groupSelection(next: LibraryPhoto[]) {
+    if (next === group) return { beforeId, afterId, manual: selection.manual };
+    const saved = next.find(photo => {
+      const pair = manualPairs.current.get(photo.id);
+      return pair && (pair.beforeId === photo.id || pair.afterId === photo.id);
+    });
+    return { ...defaultPair(next, saved && manualPairs.current.get(saved.id)), manual: !!saved && next.length > 1 };
+  }
 
   function pickGroup(next: LibraryPhoto[], memberId?: string) {
-    const members = new Set(next.map(photo => photo.id));
-    const saved = next.map(photo => manualPairs.current.get(photo.id))
-      .find(pair => pair?.beforeId && members.has(pair.beforeId));
-    const pair = saved ?? defaultPair(next);
+    const pair = groupSelection(next);
     if (memberId && next.length > 1 && memberId !== pair.beforeId) {
-      setSelection({ beforeId: pair.beforeId, afterId: memberId, manual: true });
+      setSelection({ ...selectPhoto(next, pair, 'after', memberId), manual: true });
     } else {
-      setSelection({ ...pair, manual: !!saved });
+      setSelection(pair);
     }
     if (compactLayout) closePanel();
   }
 
-  function pickPhoto(side: 'before' | 'after', id: string) {
-    if (side === 'before') setSelection({ beforeId: id, afterId: id === afterId ? beforeId : afterId, manual: true });
-    else setSelection({ beforeId, afterId: id, manual: true });
+  function pickPhoto(next: LibraryPhoto[], side: PhotoSide, id: string) {
+    const pair = groupSelection(next);
+    setSelection({ ...selectPhoto(next, pair, side, id), manual: true });
   }
 
   function closePanel() {
@@ -121,7 +125,7 @@ export function App() {
   }
 
   function importPhotos(files: File[], message = '') {
-    // A folder scan or native picker can finish after the user has left this page.
+    // A folder scan can finish after the user has left this page.
     if (!sessionOpen.current) return;
     clearNotice();
     setSourceNotice(message);
@@ -145,7 +149,7 @@ export function App() {
     }
     choosing.current = true;
     try {
-      const result = await pickLocalFolder(() => setPickerProgress('하위 폴더에서 사진을 찾는 중'));
+      const result = await pickLocalFolder(() => setReadingFolder(true));
       if (result) importResult(result, '선택한 폴더와 하위 폴더에서 사진을 찾지 못했습니다.');
     } catch (error) {
       if (error instanceof DOMException && (error.name === 'SecurityError' || error.name === 'NotSupportedError')) {
@@ -156,27 +160,11 @@ export function App() {
       }
     } finally {
       choosing.current = false;
-      setPickerProgress('');
-    }
-  }
-
-  async function choosePhotos() {
-    if (choosing.current) return;
-    choosing.current = true;
-    try {
-      const result = await pickDesktopPhotos((read, total) => setPickerProgress(`사진 가져오는 중 · ${read} / ${total}`));
-      if (!result) return;
-      importResult(result, '선택한 항목에서 사진을 찾지 못했습니다.');
-    } catch {
-      importPhotos([], '선택한 항목을 열 수 없습니다. 사진 또는 폴더를 다시 선택하세요.');
-    } finally {
-      choosing.current = false;
-      setPickerProgress('');
+      setReadingFolder(false);
     }
   }
 
   const picker = (initial = false) => <ImportButton initial={initial} triggerRef={importButton}
-    onPick={hasDesktopPicker() ? choosePhotos : undefined}
     usesBrowserFolderInput={!useLocalFolder}
     onFiles={() => fileInput.current?.click()} onFolder={chooseFolder} />;
 
@@ -226,38 +214,39 @@ export function App() {
         event.currentTarget.value = '';
         importPhotos(files, files.length ? '' : '선택한 폴더와 하위 폴더에서 사진을 찾지 못했습니다.');
       }} />
-    <header className="toolbar" data-titlebar={titlebar} aria-label="사진 도구">
-      {before && <>
+    {before ? <>
+      <header className="toolbar" aria-label="사진 도구">
         <span className="library-total">사진 {photos.length.toLocaleString('ko-KR')}장</span>
         <div className="toolbar-actions">
           {picker()}
           <button type="button" className="icon-button panel-toggle" ref={panelButton}
             title={panelOpen ? '사진 목록 닫기' : '사진 목록 열기'} aria-label={panelOpen ? '사진 목록 닫기' : '사진 목록 열기'}
             aria-expanded={panelOpen} aria-controls="photo-library" onClick={() => setPanelOpen(open => !open)}>
-            <PanelRight size={18} /></button>
+            <PanelRight size={18} aria-hidden="true" /></button>
         </div>
-      </>}
-    </header>
+      </header>
 
-    {before ? <div className="split" data-panel-open={panelOpen}>
-      <div className="editor" inert={compactLayout && panelOpen}>
-        {after ? <ComparisonView before={before} after={after} /> :
-          <section className="single-stage" aria-label="개별 사진 미리보기">
-            <div className="single-image"><img src={before.url} alt={before.name} draggable={false} /></div>
-            <h2>개별 사진</h2>
-            <p>{photos.length > 1 ? '아래에서 비교할 후 사진을 선택하세요.' : '비교할 사진을 한 장 더 추가하세요.'}</p>
-          </section>}
-        <PairPicker photos={photos} group={group} before={before} after={after} onPick={pickPhoto}
-          onSwap={() => setSelection({ beforeId: afterId, afterId: beforeId, manual: true })} />
+      <div className="split" data-panel-open={panelOpen}>
+        <div className="editor" inert={compactLayout && panelOpen}>
+          {after ? <>
+            <ComparisonView before={before} after={after} />
+            <PairPicker group={group} before={before} after={after} onPick={pickPhoto} />
+          </> :
+            <section className="single-stage" aria-label="개별 사진 미리보기">
+              <div className="single-image"><img src={before.url} alt={before.name} draggable={false} /></div>
+              <h2 className="filename" title={before.name}>{before.name}</h2>
+              <p>비슷한 사진을 추가하면 같은 그룹에서 비교할 수 있습니다.</p>
+            </section>}
+        </div>
+        <button type="button" className="panel-backdrop" tabIndex={-1} inert={!panelOpen}
+          aria-label="사진 목록 닫기" onClick={closePanel} />
+        <div className="library-rail" inert={!panelOpen}>
+          <PhotoLibraryPanel groups={groups} activeGroup={group} beforeId={beforeId} afterId={afterId}
+            onGroup={pickGroup} onPick={pickPhoto} closeButtonRef={panelCloseButton} onClose={closePanel}
+            onRemove={id => { manualPairs.current.delete(id); removePhoto(id); }} />
+        </div>
       </div>
-      <button type="button" className="panel-backdrop" tabIndex={-1} inert={!panelOpen}
-        aria-label="사진 목록 닫기" onClick={closePanel} />
-      <div className="library-rail" inert={!panelOpen}>
-        <PhotoLibraryPanel closeButtonRef={panelCloseButton} groups={groups} activeGroup={group} beforeId={beforeId} afterId={afterId}
-          onGroup={pickGroup} onAfter={id => { pickPhoto('after', id); if (compactLayout) closePanel(); }}
-          onRemove={id => { manualPairs.current.delete(id); removePhoto(id); }} onClose={closePanel} />
-      </div>
-    </div> : <section className="start">
+    </> : <section className="start">
       <div className="start-action">
         {busyText ? <>
           <LoaderCircle className="spin" size={26} aria-hidden="true" />
