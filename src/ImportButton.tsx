@@ -13,6 +13,11 @@ export function ImportButton({ initial = false, triggerRef, usesBrowserFolderInp
   const [expanded, setExpanded] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const optionsId = useId();
+  const helpId = usesBrowserFolderInput ? optionsId + '-folder-help' : undefined;
+  const folderHelp = helpId && <p id={helpId} className="folder-help">
+    ‘업로드’ 확인창이 표시돼도 사진은 이 기기에서만 열립니다.
+  </p>;
+
   useEffect(() => {
     if (!expanded) return;
     function dismiss(event: PointerEvent) {
@@ -21,6 +26,18 @@ export function ImportButton({ initial = false, triggerRef, usesBrowserFolderInp
     document.addEventListener('pointerdown', dismiss);
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [expanded]);
+
+  if (initial) return <>
+    <div className="start-buttons" role="group" aria-label="사진 가져오기">
+      <button ref={triggerRef} type="button" className="button outline" onClick={onFiles}>
+        <Images size={18} aria-hidden="true" />사진 선택
+      </button>
+      <button type="button" className="button outline" aria-describedby={helpId} onClick={onFolder}>
+        <FolderOpen size={18} aria-hidden="true" />폴더 선택
+      </button>
+    </div>
+    {folderHelp}
+  </>;
 
   function choose(open: () => void) {
     setExpanded(false);
@@ -37,18 +54,16 @@ export function ImportButton({ initial = false, triggerRef, usesBrowserFolderInp
       setExpanded(false);
       triggerRef.current?.focus({ preventScroll: true });
     }}>
-    <button ref={triggerRef} type="button" className={initial ? 'button outline folder-button' : 'button outline'}
+    <button ref={triggerRef} type="button" className="button outline"
       aria-expanded={expanded} aria-controls={expanded ? optionsId : undefined}
       title="사진 또는 폴더 가져오기" onClick={() => setExpanded(open => !open)}>
-      {initial ? <FolderOpen size={18} /> : <Plus size={16} />}{initial ? '사진·폴더 선택' : '추가'}
+      <Plus size={16} />추가
     </button>
     {expanded && <div id={optionsId} className="import-options" role="group" aria-label="가져올 항목">
       <button type="button" autoFocus onClick={() => choose(onFiles)}><Images size={15} />사진 선택…</button>
-      <button type="button" aria-describedby={usesBrowserFolderInput ? optionsId + '-folder-help' : undefined}
+      <button type="button" aria-describedby={helpId}
         onClick={() => choose(onFolder)}><FolderOpen size={15} />{usesBrowserFolderInput ? '폴더 선택…' : '로컬 폴더 열기…'}</button>
-      {usesBrowserFolderInput && <p id={optionsId + '-folder-help'} className="folder-help">
-        브라우저가 ‘업로드’라고 표시할 수 있습니다. 선택한 사진은 이 기기에서만 읽습니다.
-      </p>}
+      {folderHelp}
     </div>}
   </div>;
 }

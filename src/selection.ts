@@ -32,11 +32,13 @@ export function photoGroupName(photos: readonly Pick<NamedPhoto, 'name'>[]) {
   const shortest = stems.reduce((shortest, stem) => stem.length < shortest.length ? stem : shortest);
   const shared = shortest.toLowerCase();
   const hasName = /[\p{L}\p{N}]/u;
-  // A full stem present in the group can also identify copies with custom suffixes.
-  if (hasName.test(shared) && stems.every(stem => {
-    const normalized = stem.toLowerCase();
-    return normalized === shared || (normalized.startsWith(shared) && /[\s._-]/.test(normalized.charAt(shared.length)));
-  })) return shortest;
+  function sharesStem(suffixStart: RegExp) {
+    return hasName.test(shared) && stems.every(stem => {
+      const normalized = stem.toLowerCase();
+      return normalized === shared || (normalized.startsWith(shared) && suffixStart.test(normalized.slice(shared.length)));
+    });
+  }
+  if (sharesStem(/^[\s._-]/)) return shortest;
 
   const bases = stems.map(stem => {
     let base = stem.replace(iphoneEdit, match => match.slice(0, -1)).replace(/[\s._-]+$/, '');
@@ -45,8 +47,18 @@ export function photoGroupName(photos: readonly Pick<NamedPhoto, 'name'>[]) {
     }
     return base;
   });
-  const base = bases[0];
-  return hasName.test(base) && bases.every(name => name.toLowerCase() === base.toLowerCase()) ? base : undefined;
+  function commonName(names: string[]) {
+    const first = names[0];
+    return hasName.test(first) && names.every(name => name.toLowerCase() === first.toLowerCase()) ? first : undefined;
+  }
+
+  const knownName = commonName(bases);
+  if (knownName) return knownName;
+
+  // A letter can follow the original directly, but a digit may extend the shot number.
+  if (sharesStem(/^[\p{L}\s._-]/u)) return shortest;
+  // With only suffixed copies (1484좌, 1484우), keep the entire number in each name.
+  return commonName(bases.map(name => name.replace(/(\p{Nd})\p{L}[\p{L}\p{M}]*$/u, '$1')));
 }
 
 function normalize(name: string) {

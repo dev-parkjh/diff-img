@@ -1,13 +1,16 @@
 import { useId, useState, type ReactNode, type Ref } from 'react';
 import { ChevronRight, Minus, X } from 'lucide-react';
+import type { LibraryRow, ListMove } from './libraryOrder';
 import { photoGroupName, type PhotoSide } from './selection';
+import { useListReorder } from './useListReorder';
 import type { LibraryPhoto } from './usePhotoLibrary';
 import './libraryGroups.css';
 
 interface Props {
   closeButtonRef: Ref<HTMLButtonElement>;
   onClose: () => void;
-  groups: LibraryPhoto[][];
+  rows: LibraryRow<LibraryPhoto>[];
+  onReorder: (move: ListMove) => void;
   activeGroup: LibraryPhoto[];
   beforeId?: string;
   afterId?: string;
@@ -16,8 +19,12 @@ interface Props {
   onRemove: (id: string) => void;
 }
 
-function PhotoGroup({ group, number, selected, onSelect, children }: {
+const reorderHint = '드래그로 순서 변경 (Alt + ↑/↓)';
+
+function PhotoGroup({ group, members, handle, number, selected, onSelect, children }: {
   group: LibraryPhoto[];
+  members: LibraryPhoto[];
+  handle?: ReturnType<typeof useListReorder>['handle'];
   number: number;
   selected: boolean;
   onSelect: () => void;
@@ -39,14 +46,15 @@ function PhotoGroup({ group, number, selected, onSelect, children }: {
     }
   }
 
-  return <div className="photo-group">
+  return <div className="photo-group" data-order-id={group[0].id}>
     <div className="photo-group-heading" data-selected={selected}>
-      <button type="button" className="group-button" aria-current={selected ? 'true' : undefined}
+      <button type="button" className="group-button" {...handle} title={handle && reorderHint}
+        aria-current={selected ? 'true' : undefined}
         aria-label={`${label} ${selected ? toggleLabel : '비교하기'}`}
         aria-expanded={expanded} aria-controls={listId} onClick={selectGroup}>
         <span className="group-previews" aria-hidden="true">
-          <img src={group[1].thumbnailUrl} alt="" loading="lazy" />
-          <img src={group[0].thumbnailUrl} alt="" loading="lazy" />
+          <img src={members[1].thumbnailUrl} alt="" draggable={false} loading="lazy" />
+          <img src={members[0].thumbnailUrl} alt="" draggable={false} loading="lazy" />
         </span>
         <span className="group-name">
           {name ? <span className="group-title" title={name}>
@@ -62,14 +70,15 @@ function PhotoGroup({ group, number, selected, onSelect, children }: {
       </button>
     </div>
     <div className="group-collapse" id={listId} data-expanded={expanded} inert={!expanded}>
-      <div className="group-collapse-clip"><ul className="member-list">{children}</ul></div>
+      <div className="group-collapse-clip"><ul className="member-list" data-group-id={group[0].id}>{children}</ul></div>
     </div>
   </div>;
 }
 
-export function PhotoLibraryPanel({ closeButtonRef, onClose, groups, activeGroup, beforeId, afterId, onGroup, onPick, onRemove }: Props) {
-  const matches = groups.filter(group => group.length > 1);
-  const singles = groups.filter(group => group.length === 1);
+export function PhotoLibraryPanel({ closeButtonRef, onClose, rows, onReorder, activeGroup, beforeId, afterId, onGroup, onPick, onRemove }: Props) {
+  const matches = rows.filter(row => row.group.length > 1);
+  const singles = rows.filter(row => row.group.length === 1);
+  const { handle, announcement } = useListReorder(onReorder, rows);
 
   function memberRow(photo: LibraryPhoto, group: LibraryPhoto[]) {
     const side = photo.id === beforeId ? 'before' : photo.id === afterId ? 'after' : undefined;
@@ -87,17 +96,21 @@ export function PhotoLibraryPanel({ closeButtonRef, onClose, groups, activeGroup
         onClick={() => { if (!pressed) onPick(group, value, photo.id); }}>{label}</button>;
     }
 
-    return <li className="member-row" key={photo.id}>
-      <button type="button" className="member-photo" data-selected={!!side}
-        aria-label={photo.name + ', ' + action} title={action + ' · ' + name} onClick={() => onGroup(group, photo.id)}>
-        <img src={photo.thumbnailUrl} alt="" loading="lazy" draggable={false} />
-        <span className="member-text"><span className="filename">{photo.name}</span>
-          <small>{photo.width} × {photo.height}</small></span>
-      </button>
-      {group.length > 1 && <div className="member-sides" role="group" aria-label={`${name} 비교 위치`}>
-        {sideButton('before')}
-        {sideButton('after')}
-      </div>}
+    const sortable = group.length > 1;
+    return <li className="member-row" key={photo.id} data-order-id={sortable ? photo.id : undefined}>
+      <div className="member-choice">
+        <button type="button" className="member-photo" data-selected={!!side} {...(sortable ? handle : undefined)}
+          aria-label={photo.name + ', ' + action} title={[action, name, sortable && reorderHint].filter(Boolean).join(' · ')}
+          onClick={() => onGroup(group, photo.id)}>
+          <img src={photo.thumbnailUrl} alt="" loading="lazy" draggable={false} />
+          <span className="member-text"><span className="filename">{photo.name}</span>
+            <small>{photo.width} × {photo.height}</small></span>
+        </button>
+        {sortable && <div className="member-sides" role="group" data-side={side} aria-label={`${name} 비교 위치`}>
+          {sideButton('before')}
+          {sideButton('after')}
+        </div>}
+      </div>
       <button type="button" className="icon-button remove-photo" aria-label={photo.name + ' 목록에서 제거'}
         title="목록에서 제거" onClick={() => onRemove(photo.id)}><Minus size={15} /></button>
     </li>;
@@ -113,15 +126,17 @@ export function PhotoLibraryPanel({ closeButtonRef, onClose, groups, activeGroup
     <div className="panel-scroll">
       {matches.length > 0 && <section className="library-section" aria-label="유사 그룹">
         <h3>유사 그룹 <span>{matches.length}</span></h3>
-        {matches.map((group, index) => <PhotoGroup key={group[0].id} group={group} number={index + 1}
+        {matches.map(({ group, members }, index) => <PhotoGroup key={group[0].id} group={group} members={members}
+          handle={matches.length > 1 ? handle : undefined} number={index + 1}
           selected={group === activeGroup} onSelect={() => onGroup(group)}>
-          {group.map(photo => memberRow(photo, group))}
+          {members.map(photo => memberRow(photo, group))}
         </PhotoGroup>)}
       </section>}
       {singles.length > 0 && <section className="library-section" aria-label="개별 사진">
         <h3>개별 사진 <span>{singles.length}</span></h3>
-        <ul className="member-list">{singles.map(group => memberRow(group[0], group))}</ul>
+        <ul className="member-list">{singles.map(({ group }) => memberRow(group[0], group))}</ul>
       </section>}
     </div>
+    <span className="order-status" role="status">{announcement}</span>
   </aside>;
 }

@@ -3,6 +3,7 @@ import { Images, LoaderCircle, PanelRight, X } from 'lucide-react';
 import { ComparisonView } from './compare/ComparisonView';
 import { folderPhotoFiles, pickLocalFolder, readPhotoDrop, supportsLocalFolderPicker } from './folderImport';
 import { ImportButton } from './ImportButton';
+import { libraryRows, reorderLibrary, type ListMove } from './libraryOrder';
 import { PairPicker } from './PairPicker';
 import { PhotoLibraryPanel } from './PhotoLibraryPanel';
 import { defaultPair, resolveSelection, selectPhoto, type PairSelection, type PhotoSide } from './selection';
@@ -15,6 +16,8 @@ const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files'
 export function App() {
   const { photos, progress, notice, addFiles, removePhoto, clearNotice } = usePhotoLibrary();
   const { groups, grouping } = usePhotoGroups(photos);
+  const [listOrder, setListOrder] = useState<string[]>([]);
+  const rows = useMemo(() => libraryRows(groups, listOrder), [groups, listOrder]);
   const [selection, setSelection] = useState<PairSelection & { manual?: boolean }>({});
   const manualPairs = useRef(new Map<string, PairSelection>());
   const [compactLayout, setCompactLayout] = useState(() => window.matchMedia(panelQuery).matches);
@@ -136,6 +139,11 @@ export function App() {
     setSelection({ ...selectPhoto(next, pair, side, id), manual: true });
   }
 
+  function reorder(move: ListMove) {
+    const next = reorderLibrary(rows, move);
+    if (next) setListOrder(next);
+  }
+
   function closePanel() {
     setPanelOpen(false);
     panelButton.current?.focus();
@@ -171,7 +179,7 @@ export function App() {
     } catch (error) {
       if (error instanceof DOMException && (error.name === 'SecurityError' || error.name === 'NotSupportedError')) {
         setLocalFolderBlocked(true);
-        importPhotos([], '이 창에서는 로컬 폴더 열기를 사용할 수 없습니다. 폴더를 끌어다 놓거나 메뉴에서 폴더 선택을 다시 눌러 주세요.');
+        importPhotos([], '이 창에서는 로컬 폴더 열기를 사용할 수 없습니다. 폴더를 끌어다 놓거나 폴더 선택을 다시 눌러 주세요.');
       } else {
         importPhotos([], '폴더를 읽을 수 없습니다. 사진을 직접 선택하거나 폴더를 끌어다 놓으세요.');
       }
@@ -247,7 +255,8 @@ export function App() {
         <div className="editor" inert={compactLayout && panelOpen}>
           {after ? <>
             <ComparisonView before={before} after={after} />
-            <PairPicker group={group} before={before} after={after} onPick={pickPhoto} />
+            <PairPicker choices={rows.find(row => row.group === group)?.members ?? group}
+              before={before} after={after} onPick={(side, id) => pickPhoto(group, side, id)} />
           </> :
             <section className="single-stage" aria-label="개별 사진 미리보기">
               <div className="single-image"><img src={before.url} alt={before.name} draggable={false} /></div>
@@ -258,7 +267,7 @@ export function App() {
         <button type="button" className="panel-backdrop" tabIndex={-1} inert={!panelOpen}
           aria-label="사진 목록 닫기" onClick={closePanel} />
         <div className="library-rail" inert={!panelOpen}>
-          <PhotoLibraryPanel groups={groups} activeGroup={group} beforeId={beforeId} afterId={afterId}
+          <PhotoLibraryPanel rows={rows} activeGroup={group} beforeId={beforeId} afterId={afterId} onReorder={reorder}
             onGroup={pickGroup} onPick={pickPhoto} closeButtonRef={panelCloseButton} onClose={closePanel}
             onRemove={id => { manualPairs.current.delete(id); removePhoto(id); }} />
         </div>

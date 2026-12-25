@@ -46,18 +46,31 @@ test('다른 그룹의 전후 버튼은 그 그룹의 기본 조합 또는 저�
   assert.deepEqual(selectPhoto(group, saved, 'before', edit.id), { beforeId: edit.id, afterId: original.id });
 });
 
-test('그룹 이름에 원본 파일명 또는 보정본들의 공통 이름을 사용한다', () => {
-  const groupName = (...names: string[]) => photoGroupName(names.map(name => ({ name })));
+const groupName = (...names: string[]) => photoGroupName(names.map(name => ({ name })));
 
+test('그룹 이름에 원본 파일명 또는 보정본들의 공통 이름을 사용한다', () => {
   assert.equal(groupName('1222_수정.png', '1222.jpg'), '1222');
   assert.equal(groupName('IMG_1234-보정-2.jpg', 'IMG_1234_최종본.png'), 'IMG_1234');
   assert.equal(groupName('앨범_수정 전.jpg'.normalize('NFD'), '앨범_수정후.png'), '앨범');
   assert.equal(groupName('IMG_E0070.JPG', 'IMG_0070.HEIC'), 'IMG_0070');
   assert.equal(groupName('Portrait_검수.png', 'Portrait.jpg'), 'Portrait');
   assert.equal(groupName('Portrait.jpg', 'portrait.png'), 'Portrait');
+  assert.equal(groupName('QWE_1484수정.jpg', 'QWE_1484수정본.png'), 'QWE_1484');
   assert.equal(groupName('IMG_1234.jpg', 'IMG_1235-보정.png'), undefined);
   assert.equal(groupName('1222.jpg', '1222_수정.png', '12220.jpg'), undefined);
   assert.equal(groupName('원본.jpg', '보정본.jpg'), undefined);
+});
+
+test('구분자 없이 문자를 덧붙인 사진은 원래 파일명을 그룹 이름으로 사용한다', () => {
+  assert.equal(groupName('QWE_1484.jpg', 'QWE_1484우.jpg'), 'QWE_1484');
+  assert.equal(groupName('QWE_1484우.jpg'.normalize('NFD'), 'qwe_1484Left.png', 'QWE_1484.jpg'), 'QWE_1484');
+  assert.equal(groupName('인물사진검수본.jpg', '인물사진.jpg'), '인물사진');
+  assert.equal(groupName('Portrait.jpg', 'portraitCopy.png', 'Portrait_검수.jpg'), 'Portrait');
+  assert.equal(groupName('QWE_1484좌.jpg', 'QWE_1484우.jpg'), 'QWE_1484');
+  assert.equal(groupName('QWE_1484좌-보정.png', 'QWE_1484우.jpg'), 'QWE_1484');
+  assert.equal(groupName('QWE_1484.jpg', 'QWE_14840우.jpg'), undefined);
+  assert.equal(groupName('QWE_1484좌.jpg', 'QWE_1485우.jpg'), undefined);
+  assert.equal(groupName('QWE_1484좌.jpg', 'QWE_1484우.jpg', 'QWE_14840.jpg'), undefined);
 });
 
 test('유사 그룹을 우선 열고 파일명에 표시된 전후 순서를 사용한다', () => {

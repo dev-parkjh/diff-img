@@ -57,6 +57,46 @@
   pointer-events: auto;
 }
 .group-collapse-clip { display: flow-root; min-block-size: 0; overflow: clip; }
+
+.library-panel [data-reorder] {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.library-panel [data-reorder] :is(.group-previews, img) {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+[data-moving] { opacity: .45; }
+[data-moving] [data-reorder] { cursor: grabbing; }
+[data-insert] { position: relative; }
+[data-insert]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--primary);
+  pointer-events: none;
+}
+[data-insert="before"]::after { top: 0; }
+[data-insert="after"]::after { bottom: 0; }
+button.order-preview {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  margin: 0;
+  background: var(--panel-surface);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+.order-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 @media (prefers-reduced-motion: reduce) {
   .group-collapse, .group-disclosure svg { transition: none; }
 }
